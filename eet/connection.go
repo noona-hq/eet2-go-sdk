@@ -13,14 +13,6 @@ const (
 
 var ErrUnexpectedVerificationResponse = errors.New("eet: verification message was not confirmed with error code 0")
 
-type Register struct {
-	EIC               string
-	DelegatingEIC     string
-	MultipleTaxpayers bool
-	UnitID            int
-	RegisterID        string
-}
-
 func (r Register) Sale(at time.Time) Sale {
 	return Sale{
 		EIC:               r.EIC,
