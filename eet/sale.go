@@ -11,19 +11,12 @@ import (
 )
 
 const (
-	MinUnitID = 1
-	MaxUnitID = 999_999_999
-
 	ResendPeriod = 48 * time.Hour
 
 	keySeparator = "|"
 )
 
-var (
-	eicPattern      = regexp.MustCompile(`^CZ[0-9]{8,10}$`)
-	string20Pattern = regexp.MustCompile(`^[0-9a-zA-Z\.,:;/#\-_ ]{1,20}$`)
-	string25Pattern = regexp.MustCompile(`^[0-9a-zA-Z\.,:;/#\-_ ]{1,25}$`)
-)
+var string25Pattern = regexp.MustCompile(`^[0-9a-zA-Z\.,:;/#\-_ ]{1,25}$`)
 
 type Sale struct {
 	EIC               string    `json:"eic"`
@@ -62,19 +55,12 @@ func (s Sale) ResendDeadline() time.Time {
 }
 
 func (s Sale) Validate() error {
-	var errs ValidationErrors
-	if !eicPattern.MatchString(s.EIC) {
-		errs = append(errs, &ValidationError{Field: "eic_popl", Reason: fmt.Sprintf("%q does not match %s", s.EIC, eicPattern)})
-	}
-	if s.DelegatingEIC != "" && !eicPattern.MatchString(s.DelegatingEIC) {
-		errs = append(errs, &ValidationError{Field: "eic_poverujiciho", Reason: fmt.Sprintf("%q does not match %s", s.DelegatingEIC, eicPattern)})
-	}
-	if s.UnitID < MinUnitID || s.UnitID > MaxUnitID {
-		errs = append(errs, &ValidationError{Field: "id_jednotky", Reason: fmt.Sprintf("%d is outside %d..%d", s.UnitID, MinUnitID, MaxUnitID)})
-	}
-	if !string20Pattern.MatchString(s.RegisterID) {
-		errs = append(errs, &ValidationError{Field: "id_pokl", Reason: fmt.Sprintf("%q does not match %s", s.RegisterID, string20Pattern)})
-	}
+	errs := Register{
+		EIC:           s.EIC,
+		DelegatingEIC: s.DelegatingEIC,
+		UnitID:        s.UnitID,
+		RegisterID:    s.RegisterID,
+	}.validationErrors()
 	if !string25Pattern.MatchString(s.SequenceNumber) {
 		errs = append(errs, &ValidationError{Field: "porad_cis", Reason: fmt.Sprintf("%q does not match %s", s.SequenceNumber, string25Pattern)})
 	}

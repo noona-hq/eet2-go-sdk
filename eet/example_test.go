@@ -125,6 +125,11 @@ func ExampleSale_Validate() {
 	}
 }
 
+func ExampleRegister_Validate() {
+	register := eet.Register{EIC: "CZ00000019", UnitID: 1, RegisterID: "POKLADNA 1"}
+	fmt.Println(register.Validate())
+}
+
 func ExampleParseAmount() {
 	a, err := eet.ParseAmount("-187.20")
 	if err != nil {
