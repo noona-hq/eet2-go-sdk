@@ -10,6 +10,19 @@ var (
 	ErrUnexpectedState = errors.New("caeet: unexpected request state")
 )
 
+type RejectedError struct {
+	RequestID string
+	Reason    string
+}
+
+func (e *RejectedError) Error() string {
+	return fmt.Sprintf("%s: %s", ErrRejected, e.Reason)
+}
+
+func (e *RejectedError) Is(target error) bool {
+	return target == ErrRejected
+}
+
 type APIError struct {
 	StatusCode     int
 	Code           int

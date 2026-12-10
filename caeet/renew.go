@@ -20,7 +20,7 @@ func (c *Client) WaitIssued(ctx context.Context, reqID string) (*RequestStatus, 
 		case StateIssued, StateDelivering:
 			return st, nil
 		case StateRejected:
-			return st, fmt.Errorf("%w: %s", ErrRejected, st.RejectedReason)
+			return st, &RejectedError{RequestID: reqID, Reason: st.RejectedReason}
 		case StateInProcess:
 		default:
 			return st, fmt.Errorf("%w: %s", ErrUnexpectedState, st.State)

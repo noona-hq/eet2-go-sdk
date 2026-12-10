@@ -22,9 +22,10 @@ import (
 )
 
 const (
-	testReqID        = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
-	testSerial       = "24961511666821687692"
-	issuedAfterPolls = 3
+	testReqID          = "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+	testRejectedReason = "Selhání kontroly parametrů žádosti"
+	testSerial         = "24961511666821687692"
+	issuedAfterPolls   = 3
 )
 
 func testSigner(t *testing.T) *eet.Signer {
@@ -124,7 +125,7 @@ func (f *fakeCA) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.polls++
 		switch {
 		case f.rejected:
-			f.write(w, http.StatusOK, `{"reqId":"`+testReqID+`","state":"REJECTED","rejectedReason":"Selhání kontroly parametrů žádosti"}`)
+			f.write(w, http.StatusOK, `{"reqId":"`+testReqID+`","state":"REJECTED","rejectedReason":"`+testRejectedReason+`"}`)
 		case f.polls < issuedAfterPolls:
 			w.Header().Set(retryAfterHeader, "1")
 			f.write(w, http.StatusOK, `{"reqId":"`+testReqID+`","state":"INPROCESS","pollAfterSeconds":1}`)
@@ -243,6 +244,9 @@ func TestRenewCertificate(t *testing.T) {
 			defer f.mu.Unlock()
 			if !slices.Equal(f.calls, tc.wantCalls) || f.acked != tc.wantAcked {
 				t.Fatalf("acked=%v calls:\n%s", f.acked, strings.Join(f.calls, "\n"))
+			}
+			if rejected, ok := errors.AsType[*RejectedError](err); tc.wantErr == ErrRejected && (!ok || rejected.Reason != testRejectedReason || rejected.RequestID != testReqID) {
+				t.Fatalf("err = %#v, want a RejectedError with the CA's reason and request ID", err)
 			}
 			if tc.wantErr != nil {
 				return

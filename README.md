@@ -188,5 +188,6 @@ client.SetSigner(newSigner)
 2. The flow is `not-finished` → `renew` → poll `status` → `claim-download` → store → `ack-download`.
 3. The download is acknowledged only after `store` succeeds.
 4. Renew when `Signer.RenewalDue(now)` becomes true, three weeks before expiry.
+5. A request CA EET rejects returns a `*caeet.RejectedError` with its request ID and the CA's reason; `errors.Is(err, caeet.ErrRejected)` still matches.
 
 `caeet.Production`, `caeet.Trial` and `caeet.Test` select the CA EET API environment.
