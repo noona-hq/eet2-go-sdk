@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	RenewalWindow = 21 * 24 * time.Hour
+	RenewalWindow = 30 * 24 * time.Hour
 
 	pemCertificate   = "CERTIFICATE"
 	pemPrivateKey    = "PRIVATE KEY"
