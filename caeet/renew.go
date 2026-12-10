@@ -2,6 +2,7 @@ package caeet
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -16,14 +17,8 @@ func (c *Client) WaitIssued(ctx context.Context, reqID string) (*RequestStatus, 
 		if err != nil {
 			return nil, err
 		}
-		switch st.State {
-		case StateIssued, StateDelivering:
-			return st, nil
-		case StateRejected:
-			return st, &RejectedError{RequestID: reqID, Reason: st.RejectedReason}
-		case StateInProcess:
-		default:
-			return st, fmt.Errorf("%w: %s", ErrUnexpectedState, st.State)
+		if err := issued(st, reqID); !errors.Is(err, ErrNotIssued) {
+			return st, err
 		}
 		wait := st.PollAfter
 		if wait <= 0 {
@@ -45,6 +40,38 @@ func (c *Client) RenewCertificate(ctx context.Context, store func(*Bundle) error
 	if _, err := c.WaitIssued(ctx, reqID); err != nil {
 		return nil, err
 	}
+	return c.download(ctx, reqID, store)
+}
+
+func (c *Client) TryRenewCertificate(ctx context.Context, store func(*Bundle) error) (*Bundle, error) {
+	reqID, err := c.pendingOrNewRequest(ctx)
+	if err != nil {
+		return nil, err
+	}
+	st, err := c.Status(ctx, reqID)
+	if err != nil {
+		return nil, err
+	}
+	if err := issued(st, reqID); err != nil {
+		return nil, err
+	}
+	return c.download(ctx, reqID, store)
+}
+
+func issued(st *RequestStatus, reqID string) error {
+	switch st.State {
+	case StateIssued, StateDelivering:
+		return nil
+	case StateRejected:
+		return &RejectedError{RequestID: reqID, Reason: st.RejectedReason}
+	case StateInProcess:
+		return ErrNotIssued
+	default:
+		return fmt.Errorf("%w: %s", ErrUnexpectedState, st.State)
+	}
+}
+
+func (c *Client) download(ctx context.Context, reqID string, store func(*Bundle) error) (*Bundle, error) {
 	bundle, err := c.ClaimDownload(ctx, reqID)
 	if err != nil {
 		return nil, err

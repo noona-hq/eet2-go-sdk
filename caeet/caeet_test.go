@@ -345,3 +345,89 @@ func TestToken(t *testing.T) {
 		})
 	}
 }
+
+func TestTryRenewCertificate(t *testing.T) {
+	t.Parallel()
+	statusCall := "GET /api/request/" + testReqID + "/status"
+	for _, tc := range []struct {
+		name      string
+		setup     func(*fakeCA)
+		wantErr   error
+		wantCalls []string
+	}{
+		{
+			name:    "new request not issued yet",
+			setup:   func(*fakeCA) {},
+			wantErr: ErrNotIssued,
+			wantCalls: []string{
+				"GET /api/request/not-finished",
+				"POST /api/request/renew",
+				statusCall,
+			},
+		},
+		{
+			name:  "pending request issued",
+			setup: func(f *fakeCA) { f.pending, f.polls = []string{testReqID}, issuedAfterPolls },
+			wantCalls: []string{
+				"GET /api/request/not-finished",
+				statusCall,
+				"POST /api/request/" + testReqID + "/claim-download",
+				"POST /api/request/" + testReqID + "/ack-download",
+			},
+		},
+		{
+			name:    "rejected request",
+			setup:   func(f *fakeCA) { f.pending, f.rejected = []string{testReqID}, true },
+			wantErr: ErrRejected,
+			wantCalls: []string{
+				"GET /api/request/not-finished",
+				statusCall,
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f, c := newFakeCA(t, tc.setup)
+			bundle, err := c.TryRenewCertificate(context.Background(), func(*Bundle) error {
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				f.stored = true
+				return nil
+			})
+			if !errors.Is(err, tc.wantErr) || (err == nil) != (tc.wantErr == nil) {
+				t.Fatalf("err = %v, want %v", err, tc.wantErr)
+			}
+			if (bundle != nil) != (tc.wantErr == nil) {
+				t.Fatalf("bundle = %v with err %v", bundle, err)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if !slices.Equal(f.calls, tc.wantCalls) {
+				t.Fatalf("calls:\n%s", strings.Join(f.calls, "\n"))
+			}
+		})
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		err       error
+		wantAfter time.Duration
+		wantRetry bool
+	}{
+		{name: "renewed", err: nil},
+		{name: "rejected", err: &RejectedError{RequestID: testReqID, Reason: testRejectedReason}},
+		{name: "not issued yet", err: fmt.Errorf("renewing: %w", ErrNotIssued), wantAfter: NotIssuedRetry, wantRetry: true},
+		{name: "API error", err: &APIError{StatusCode: http.StatusServiceUnavailable}, wantAfter: FailedRetry, wantRetry: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			after, retry := RetryAfter(tc.err)
+			if after != tc.wantAfter || retry != tc.wantRetry {
+				t.Fatalf("RetryAfter = %v, %v; want %v, %v", after, retry, tc.wantAfter, tc.wantRetry)
+			}
+		})
+	}
+}

@@ -3,12 +3,30 @@ package caeet
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 var (
 	ErrRejected        = errors.New("caeet: certificate request rejected")
 	ErrUnexpectedState = errors.New("caeet: unexpected request state")
+	ErrNotIssued       = errors.New("caeet: certificate not issued yet")
 )
+
+const (
+	NotIssuedRetry = 15 * time.Minute
+	FailedRetry    = 6 * time.Hour
+)
+
+func RetryAfter(err error) (time.Duration, bool) {
+	switch {
+	case err == nil, errors.Is(err, ErrRejected):
+		return 0, false
+	case errors.Is(err, ErrNotIssued):
+		return NotIssuedRetry, true
+	default:
+		return FailedRetry, true
+	}
+}
 
 type RejectedError struct {
 	RequestID string

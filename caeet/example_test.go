@@ -29,3 +29,17 @@ func ExampleClient_RenewCertificate() {
 	client.SetSigner(renewed)
 	fmt.Println("valid until", bundle.Certificate.ValidTo)
 }
+
+func ExampleClient_TryRenewCertificate() {
+	var client *eet.Client
+	ca, err := caeet.New(caeet.Production, client.Signer())
+	if err != nil {
+		log.Fatal(err)
+	}
+	_, err = ca.TryRenewCertificate(context.Background(), func(b *caeet.Bundle) error {
+		return os.WriteFile("cash-register.p12", b.PKCS12, 0o600)
+	})
+	if retryAfter, retry := caeet.RetryAfter(err); retry {
+		fmt.Println("try again in", retryAfter)
+	}
+}

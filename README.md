@@ -151,7 +151,7 @@ To use your own `*http.Client`, start from `eet.NewHTTPClient()`, which has the 
 | `eet.NewSigner(cert, key)` | Any `crypto.Signer`, so the key can stay in a KMS or HSM |
 | `Signer.EncodePKCS12(password)` | Re-wrap an exportable key in a modern PKCS#12 for storage |
 | `Signer.EncodePEM()` | Certificate, chain and PKCS#8 key as PEM, the counterpart of `ParsePEM` |
-| `Signer.RenewalDue(now)` | True within `eet.RenewalWindow` (21 days) of expiry |
+| `Signer.RenewalDue(now)` | True within `eet.RenewalWindow` (30 days) of expiry |
 
 ## Testing your integration
 
@@ -187,7 +187,16 @@ client.SetSigner(newSigner)
 1. Authentication uses a JWT signed by the certificate being renewed: RS256 with `x5t#S256`, and `exp - iat` of at most 5 minutes.
 2. The flow is `not-finished` → `renew` → poll `status` → `claim-download` → store → `ack-download`.
 3. The download is acknowledged only after `store` succeeds.
-4. Renew when `Signer.RenewalDue(now)` becomes true, three weeks before expiry.
+4. Renew when `Signer.RenewalDue(now)` becomes true, 30 days before expiry.
 5. A request CA EET rejects returns a `*caeet.RejectedError` with its request ID and the CA's reason; `errors.Is(err, caeet.ErrRejected)` still matches.
+
+A scheduled job that should not wait for CA EET calls `TryRenewCertificate` instead. It takes one step: it starts or resumes the request, checks its state once, and downloads the certificate if it is issued. While CA EET still processes the request it returns `caeet.ErrNotIssued`. `caeet.RetryAfter(err)` says when to try again: `caeet.NotIssuedRetry` (15 minutes) while the request is processed, `caeet.FailedRetry` (6 hours) after any other error, and never after a rejection, since the same certificate would be rejected again.
+
+```go
+_, err := ca.TryRenewCertificate(ctx, store)
+if after, retry := caeet.RetryAfter(err); retry {
+	next = time.Now().Add(after)
+}
+```
 
 `caeet.Production`, `caeet.Trial` and `caeet.Test` select the CA EET API environment.
